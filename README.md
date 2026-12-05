@@ -14,7 +14,7 @@ Select **Start with Windows** to launch silently in the tray at your next Window
 
 ## Recording behavior
 
-- 1920 × 1080, 60 FPS, H.264 using the RTX 3050's NVENC hardware encoder. CQP 22, P1 preset, one pass, no lookahead or adaptive quantization. There is no CPU video-encoder fallback.
+- 1920 × 1080, 60 FPS, H.264 using NVIDIA NVENC. An RTX 3050 is not required; any NVIDIA GPU with a compatible NVENC encoder and current driver may work. AMD and Intel GPUs are not supported by this encoder setup. CQP 22, P1 preset, one pass, no lookahead or adaptive quantization. There is no CPU video-encoder fallback.
 - Windows Graphics Capture targets `cs2.exe` only. It never adds a display/desktop capture source and does not inject a capture hook into CS2.
 - Audio uses a separate application-loopback source constrained to `cs2.exe`; it creates no microphone or desktop audio sources. CS2's own sounds, including voice chat played by CS2, are part of that process's audio. If you enable microphone monitoring inside the game, those monitored sounds are already in CS2's output.
 - Records freeze time through round end with a three-second tail. On servers that skip the freeze-time phase, capture starts between rounds after a known round end, preserving the start of the next live round. Joining mid-round still waits for a known boundary before calling a recording complete.
