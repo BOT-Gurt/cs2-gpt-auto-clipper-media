@@ -19,8 +19,20 @@ public sealed class Settings {
     public static bool AutoStart { get {using(var k=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){return k!=null&&k.GetValue("CS2 RoundClip")!=null;}} }
     public static void SetAutoStart(bool enabled){using(var k=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){if(enabled)k.SetValue("CS2 RoundClip","\""+System.Windows.Forms.Application.ExecutablePath+"\" --tray");else k.DeleteValue("CS2 RoundClip",false);}}
 }
+// Callers (including libobs threads) only enqueue; one background thread owns the file.
 internal static class Log {
-    static readonly object Gate=new object();
-    public static void Write(string text){lock(Gate){try{Directory.CreateDirectory(Settings.DataFolder);string p=Path.Combine(Settings.DataFolder,"roundclip.log");if(File.Exists(p)&&new FileInfo(p).Length>4000000)File.Move(p,p+"."+DateTime.Now.ToString("yyyyMMddHHmmss"));File.AppendAllText(p,DateTime.Now.ToString("s")+" "+text+Environment.NewLine);}catch{}}}
+    static readonly System.Collections.Concurrent.BlockingCollection<string> queue=new System.Collections.Concurrent.BlockingCollection<string>(8192);
+    static readonly System.Threading.Thread pump=Pump();
+    static System.Threading.Thread Pump(){var t=new System.Threading.Thread(Run){IsBackground=true,Name="RoundClip log",Priority=System.Threading.ThreadPriority.BelowNormal};t.Start();return t;}
+    public static void Write(string text){try{queue.TryAdd(DateTime.Now.ToString("s")+" "+text);}catch(InvalidOperationException){}}
+    public static void Close(){queue.CompleteAdding();pump.Join(2000);}
+    static void Run(){
+        string p=Path.Combine(Settings.DataFolder,"roundclip.log");StreamWriter w=null;
+        foreach(string line in queue.GetConsumingEnumerable()){try{
+            if(w==null){Directory.CreateDirectory(Settings.DataFolder);if(File.Exists(p)&&new FileInfo(p).Length>4000000)File.Move(p,p+"."+DateTime.Now.ToString("yyyyMMddHHmmss"));w=new StreamWriter(p,true,new System.Text.UTF8Encoding(false));}
+            w.WriteLine(line);if(queue.Count==0){w.Flush();if(w.BaseStream.Length>4000000){w.Dispose();w=null;}}
+        }catch{if(w!=null){try{w.Dispose();}catch{}w=null;}}}
+        if(w!=null)try{w.Dispose();}catch{}
+    }
 }
 }

@@ -11,9 +11,11 @@ internal sealed class CaptureEngine : IDisposable {
     string recording;
     readonly Obs.LogHandler logCallback;
     public bool Recording {get{return output!=IntPtr.Zero;}}
+    public bool Healthy {get{return initialized&&video!=IntPtr.Zero&&audio!=IntPtr.Zero;}}
+    [ThreadStatic] static byte[] logBuffer;
     public bool Ready {get{return source!=IntPtr.Zero&&Obs.obs_source_get_width(source)>0&&Obs.obs_source_get_height(source)>0;}}
     public CaptureEngine(){logCallback=NativeLog;}
-    void NativeLog(int level,IntPtr fmt,IntPtr args,IntPtr param){if(level>300)return;try{byte[] b=new byte[16384];int count=Obs.vsnprintf(b,(UIntPtr)b.Length,fmt,args);if(count>0)Log.Write("capture: "+Encoding.UTF8.GetString(b,0,Math.Min(count,b.Length-1)));}catch{Log.Write("capture: "+Obs.Utf8(fmt));}}
+    void NativeLog(int level,IntPtr fmt,IntPtr args,IntPtr param){if(level>300)return;try{byte[] b=logBuffer??(logBuffer=new byte[16384]);int count=Obs.vsnprintf(b,(UIntPtr)b.Length,fmt,args);if(count>0)Log.Write("capture: "+Encoding.UTF8.GetString(b,0,Math.Min(count,b.Length-1)));}catch{Log.Write("capture: "+Obs.Utf8(fmt));}}
     internal static IntPtr Data(object value){return Obs.obs_data_create_from_json(Encoding.UTF8.GetBytes(Settings.Json.Serialize(value)+"\0"));}
     public void Initialize(){
         if(initialized)return;
@@ -71,11 +73,29 @@ internal sealed class CaptureEngine : IDisposable {
     public void Start(string folder){
         if(Recording)throw new InvalidOperationException("Already recording.");if(!Ready)throw new Exception("CS2 video is not ready. Use Fullscreen Windowed and keep CS2 visible.");
         Directory.CreateDirectory(folder);if(new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))).AvailableFreeSpace<2L*1024*1024*1024)throw new IOException("Less than 2 GB free on the clips drive.");
-        recording=Path.Combine(folder,"round-"+Guid.NewGuid().ToString("N")+".mkv");
-        IntPtr settings=Data(new{path=recording});try{output=Obs.obs_output_create("ffmpeg_muxer","Full round",settings,IntPtr.Zero);}finally{Obs.obs_data_release(settings);}
+        string name=NewName();recording=Path.Combine(folder,name+".mkv");
+        // split_file keeps NVENC and the mux process alive across rounds; Split() only switches files.
+        IntPtr settings=Data(new{path=recording,directory=folder,format=name,extension="mkv",allow_spaces=false,split_file=true});try{output=Obs.obs_output_create("ffmpeg_muxer","Full round",settings,IntPtr.Zero);}finally{Obs.obs_data_release(settings);}
         if(output==IntPtr.Zero)throw new Exception("Recording output unavailable.");
         Obs.obs_output_set_video_encoder(output,video);Obs.obs_output_set_audio_encoder(output,audio,UIntPtr.Zero);
         if(!Obs.obs_output_start(output)){string error=Obs.Utf8(Obs.obs_output_get_last_error(output));Obs.obs_output_release(output);output=IntPtr.Zero;throw new Exception("Hardware recording failed: "+error);}
+    }
+    static string NewName(){return "round-"+Guid.NewGuid().ToString("N");}
+    static bool Closed(string path){try{using(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)){}return true;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}}
+    // Ends the current file at the next keyframe and continues into a new one; falls back to Stop().
+    public string Split(string folder){
+        if(!Recording)return null;
+        Directory.CreateDirectory(folder);string name=NewName(),next=Path.Combine(folder,name+".mkv"),old=recording;
+        IntPtr s=Data(new{directory=folder,format=name});try{Obs.obs_output_update(output,s);}finally{Obs.obs_data_release(s);}
+        IntPtr stack=System.Runtime.InteropServices.Marshal.AllocHGlobal(256);bool requested;
+        // Same as calldata_init_fixed: size starts at one zeroed size_t terminator.
+        try{System.Runtime.InteropServices.Marshal.Copy(new byte[256],0,stack,256);var cd=new Obs.CallData{stack=stack,size=(UIntPtr)8,capacity=(UIntPtr)256,fixedStack=true};byte enabled;requested=Obs.proc_handler_call(Obs.obs_output_get_proc_handler(output),"split_file",ref cd)&&Obs.calldata_get_data(ref cd,"split_file_enabled",out enabled,(UIntPtr)1)&&enabled!=0;}
+        finally{System.Runtime.InteropServices.Marshal.FreeHGlobal(stack);}
+        if(requested){var timeout=Stopwatch.StartNew();
+            while(timeout.ElapsedMilliseconds<8000&&Obs.obs_output_active(output)){if(File.Exists(next)&&Closed(old)){recording=next;if(new FileInfo(old).Length<4096)throw new IOException("Recording split produced an empty file: "+old);return old;}Thread.Sleep(25);}
+            Log.Write("Recording split did not finish; stopping output");
+        }
+        try{return Stop();}finally{try{if(File.Exists(next))File.Delete(next);}catch(IOException){}}
     }
     public string Stop(){
         if(!Recording)return null;IntPtr o=output;Obs.obs_output_stop(o);var timeout=Stopwatch.StartNew();while(Obs.obs_output_active(o)&&timeout.ElapsedMilliseconds<12000)Thread.Sleep(20);

@@ -16,7 +16,7 @@ internal static class Program {
             if(!created){MessageBox.Show("CS2 RoundClip is already running. Open it from the hidden icons area of your taskbar.","CS2 RoundClip");return 0;}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             Application.ThreadException+=(s,e)=>{Log.Write(e.Exception.ToString());MessageBox.Show(e.Exception.Message,"RoundClip error");};
-            Application.Run(new MainForm(true));return 0;
+            Application.Run(new MainForm(true));Log.Close();return 0;
         }
     }
 }

@@ -25,7 +25,7 @@ foreach($helper in @('obs-nvenc-test.exe','obs-ffmpeg-mux.exe')){
 if($LASTEXITCODE -ne 0){throw 'Build failed.'}
 Copy-Item (Join-Path $root 'README.md') $dist -ErrorAction SilentlyContinue
 if($Test){
-    & $compiler /nologo /codepage:65001 /target:exe /platform:x64 "/out:$dist\RoundClip.Tests.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $root 'src\Settings.cs') (Join-Path $root 'src\RoundTracker.cs') (Join-Path $root 'src\GameIntegration.cs') (Join-Path $root 'src\AlertGate.cs') (Join-Path $root 'src\ClipFiles.cs') (Join-Path $root 'src\KillRecovery.cs') (Join-Path $root 'tests\RoundTrackerTests.cs')
+    & $compiler /nologo /codepage:65001 /target:exe /platform:x64 "/out:$dist\RoundClip.Tests.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $root 'src\Settings.cs') (Join-Path $root 'src\RoundTracker.cs') (Join-Path $root 'src\GameIntegration.cs') (Join-Path $root 'src\Native.cs') (Join-Path $root 'src\AlertGate.cs') (Join-Path $root 'src\ClipFiles.cs') (Join-Path $root 'src\KillRecovery.cs') (Join-Path $root 'tests\RoundTrackerTests.cs')
     if($LASTEXITCODE -ne 0){throw 'Test build failed.'}
     & "$dist\RoundClip.Tests.exe"
     if($LASTEXITCODE -ne 0){throw 'Tests failed.'}

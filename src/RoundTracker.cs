@@ -7,7 +7,9 @@ public sealed class GameState {
     public int Round,RoundKills=-1,TotalKills=-1;
     public long Timestamp;
     public static GameState Parse(string json){
-        var d=Settings.Json.DeserializeObject(json) as Dictionary<string,object>;if(d==null)throw new FormatException("Expected object");
+        var d=Settings.Json.DeserializeObject(json) as Dictionary<string,object>;if(d==null)throw new FormatException("Expected object");return Parse(d);
+    }
+    public static GameState Parse(Dictionary<string,object> d){
         return new GameState{Map=S(d,"map","name"),MapPhase=S(d,"map","phase"),Phase=S(d,"round","phase"),Round=N(d,"map","round",-1),ProviderId=S(d,"provider","steamid"),PlayerId=S(d,"player","steamid"),Activity=S(d,"player","activity"),Team=S(d,"player","team"),RoundKills=N(d,"player","state","round_kills",-1),TotalKills=N(d,"player","match_stats","kills",-1),Timestamp=N(d,"provider","timestamp",0)};
     }
     public static object At(Dictionary<string,object>d,params string[] keys){object v=d;foreach(var k in keys){var obj=v as Dictionary<string,object>;if(obj==null||!obj.TryGetValue(k,out v))return null;}return v;}

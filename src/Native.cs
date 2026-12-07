@@ -12,6 +12,7 @@ internal static class Obs {
     }
     [StructLayout(LayoutKind.Sequential)] internal struct AudioInfo { public uint rate; public int speakers; }
     [StructLayout(LayoutKind.Sequential)] internal struct Vec2 { public float x,y; public Vec2(float a,float b){x=a;y=b;} }
+    [StructLayout(LayoutKind.Sequential)] internal struct CallData { public IntPtr stack; public UIntPtr size, capacity; [MarshalAs(UnmanagedType.I1)] public bool fixedStack; }
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void LogHandler(int level, IntPtr format, IntPtr args, IntPtr param);
     [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern void base_set_log_handler(LogHandler callback,IntPtr param);
     [DllImport("msvcrt.dll",EntryPoint="_vsnprintf",CallingConvention=CallingConvention.Cdecl)] internal static extern int vsnprintf([Out] byte[] buffer,UIntPtr size,IntPtr format,IntPtr args);
@@ -56,10 +57,20 @@ internal static class Obs {
     [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern int obs_output_get_total_frames(IntPtr output);
     [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern int obs_output_get_frames_dropped(IntPtr output);
     [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern void obs_output_release(IntPtr output);
+    [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern void obs_output_update(IntPtr output,IntPtr settings);
+    [DllImport(D,CallingConvention=CallingConvention.Cdecl)] internal static extern IntPtr obs_output_get_proc_handler(IntPtr output);
+    [DllImport(D,CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)] internal static extern bool proc_handler_call(IntPtr handler,string name,ref CallData data);
+    [DllImport(D,CallingConvention=CallingConvention.Cdecl)][return:MarshalAs(UnmanagedType.I1)] internal static extern bool calldata_get_data(ref CallData data,string name,out byte value,UIntPtr size);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] internal static extern bool SetDllDirectory(string path);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] internal static extern IntPtr LoadLibrary(string path);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] internal static extern int GetClassName(IntPtr window,System.Text.StringBuilder text,int count);
     [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr window);
+    [DllImport("kernel32.dll",SetLastError=true)] internal static extern IntPtr OpenProcess(uint access,bool inherit,int id);
+    [DllImport("kernel32.dll")] internal static extern uint WaitForSingleObject(IntPtr handle,uint milliseconds);
+    [DllImport("kernel32.dll")] internal static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] internal static extern bool QueryFullProcessImageName(IntPtr process,int flags,System.Text.StringBuilder name,ref int size);
+    // Exe path without MainModule's remote module walk.
+    internal static string ImagePath(int pid){IntPtr h=OpenProcess(0x1000,false,pid);if(h==IntPtr.Zero)return null;try{var b=new System.Text.StringBuilder(1024);int n=b.Capacity;return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():null;}finally{CloseHandle(h);}}
     internal static string Utf8(IntPtr p) { if(p==IntPtr.Zero)return ""; int n=0;while(Marshal.ReadByte(p,n)!=0)n++;byte[] b=new byte[n];Marshal.Copy(p,b,0,n);return System.Text.Encoding.UTF8.GetString(b); }
 }
 }
